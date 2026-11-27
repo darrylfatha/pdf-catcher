@@ -49,52 +49,54 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    // pegangan seret
-                    let handle = ui
-                        .dnd_drag_source(egui::Id::new(("basket-row", i)), i, |ui| {
+                    // Area tahan-lalu-geser: ikon, nama, dan info file. Tombol di kanan sengaja
+                    // di luar area ini supaya tetap bisa diklik normal tanpa memicu geser.
+                    let drag = ui.dnd_drag_source(egui::Id::new(("basket-row", i)), i, |ui| {
+                        ui.horizontal(|ui| {
                             ui.label(RichText::new("≡").size(22.0).color(MUTED));
-                        })
-                        .response;
-                    handle.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text("Seret untuk mengubah urutan");
 
-                    let (r, _) = ui.allocate_exact_size(vec2(26.0, 32.0), Sense::hover());
-                    let ready_or_checking = matches!(item.info.as_ref().map(|i| i.status), Some(FileStatus::Ready) | None);
-                    let color = if ready_or_checking { kind_color(item.kind) } else { DISABLED };
-                    widgets::paint_page(ui, r, color, kind_badge(item.kind));
+                            let (r, _) = ui.allocate_exact_size(vec2(26.0, 32.0), Sense::hover());
+                            let ready_or_checking = matches!(item.info.as_ref().map(|i| i.status), Some(FileStatus::Ready) | None);
+                            let color = if ready_or_checking { kind_color(item.kind) } else { DISABLED };
+                            widgets::paint_page(ui, r, color, kind_badge(item.kind));
 
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.label(RichText::new(item.name()).font(semibold(15.5)))
-                            .on_hover_text(item.path.display().to_string());
-                        match &item.info {
-                            None => {
-                                ui.horizontal(|ui| {
-                                    ui.add(egui::Spinner::new().size(13.0));
-                                    ui.label(RichText::new("Memeriksa…").color(MUTED).size(13.5));
-                                });
-                            }
-                            Some(info) => match info.status {
-                                FileStatus::Ready => {
-                                    let detail = match (item.kind, info.dims) {
-                                        (FileKind::Pdf, _) => format!("{} halaman  ·  {}", info.pages, widgets::human_size(info.size)),
-                                        (FileKind::Image, Some((w, h))) => format!("{w} × {h} px  ·  {}", widgets::human_size(info.size)),
-                                        _ => format!("{}  ·  {}", item.kind.label(), widgets::human_size(info.size)),
-                                    };
-                                    let mut s = detail;
-                                    if info.size > BIG_FILE {
-                                        s.push_str("  ·  file besar, mungkin agak lama");
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 1.0;
+                                ui.label(RichText::new(item.name()).font(semibold(15.5)));
+                                match &item.info {
+                                    None => {
+                                        ui.horizontal(|ui| {
+                                            ui.add(egui::Spinner::new().size(13.0));
+                                            ui.label(RichText::new("Memeriksa…").color(MUTED).size(13.5));
+                                        });
                                     }
-                                    ui.label(RichText::new(s).color(MUTED).size(13.5));
+                                    Some(info) => match info.status {
+                                        FileStatus::Ready => {
+                                            let detail = match (item.kind, info.dims) {
+                                                (FileKind::Pdf, _) => format!("{} halaman  ·  {}", info.pages, widgets::human_size(info.size)),
+                                                (FileKind::Image, Some((w, h))) => format!("{w} × {h} px  ·  {}", widgets::human_size(info.size)),
+                                                _ => format!("{}  ·  {}", item.kind.label(), widgets::human_size(info.size)),
+                                            };
+                                            let mut s = detail;
+                                            if info.size > BIG_FILE {
+                                                s.push_str("  ·  file besar, mungkin agak lama");
+                                            }
+                                            ui.label(RichText::new(s).color(MUTED).size(13.5));
+                                        }
+                                        FileStatus::Encrypted => {
+                                            ui.label(RichText::new("⚠ Berpassword, belum didukung. File ini tidak ikut diproses.").color(WARN).size(13.5));
+                                        }
+                                        FileStatus::Broken => {
+                                            ui.label(RichText::new(format!("✖ Rusak atau tidak bisa dibaca sebagai {}. File ini tidak ikut diproses.", item.kind.label())).color(ERR).size(13.5));
+                                        }
+                                    },
                                 }
-                                FileStatus::Encrypted => {
-                                    ui.label(RichText::new("⚠ Berpassword, belum didukung. File ini tidak ikut diproses.").color(WARN).size(13.5));
-                                }
-                                FileStatus::Broken => {
-                                    ui.label(RichText::new(format!("✖ Rusak atau tidak bisa dibaca sebagai {}. File ini tidak ikut diproses.", item.kind.label())).color(ERR).size(13.5));
-                                }
-                            },
-                        }
+                            });
+                        });
                     });
+                    drag.response
+                        .on_hover_cursor(egui::CursorIcon::Grab)
+                        .on_hover_text(format!("Tahan lalu geser untuk mengubah urutan\n{}", item.path.display()));
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add_enabled_ui(!running, |ui| {
@@ -105,7 +107,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                                 move_req = Some((i, i + 2));
                             }
                             if ui.add_enabled(i > 0, egui::Button::new("▲")).on_hover_text("Naikkan").clicked() {
-                                move_req = Some((i, i));
+                                move_req = Some((i, i - 1));
                             }
                         });
                         ui.label(RichText::new(format!("{}", i + 1)).color(MUTED).size(14.0));
