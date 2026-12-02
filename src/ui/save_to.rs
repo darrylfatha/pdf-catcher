@@ -10,11 +10,12 @@ use pdf_catcher::settings::OutputMode;
 
 pub fn row(app: &mut App, ui: &mut egui::Ui, a: Action) {
     if a.is_batch() {
-        ui.label(
-            RichText::new("Setiap file akan menghasilkan satu PDF dengan nama yang sama (otomatis ditambah (1), (2) jika sudah ada).")
-                .color(MUTED)
-                .size(13.5),
-        );
+        let msg = if a == Action::Compress {
+            "Setiap file akan menghasilkan satu PDF terkompres, dengan nama yang sama ditambah \"(kompres)\"."
+        } else {
+            "Setiap file akan menghasilkan satu PDF dengan nama yang sama (otomatis ditambah (1), (2) jika sudah ada)."
+        };
+        ui.label(RichText::new(msg).color(MUTED).size(13.5));
         ui.add_space(6.0);
     } else {
         let default = app.default_name(a);
@@ -22,7 +23,9 @@ pub fn row(app: &mut App, ui: &mut egui::Ui, a: Action) {
             Action::Merge | Action::ImagesToPdf => ("Nama file hasil:", ".pdf"),
             Action::Split => ("Awalan nama file:", "_p1.pdf, …"),
             Action::Convert => ("Nama file hasil:", ".docx"),
-            Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf => unreachable!("aksi batch ditangani di atas"),
+            Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf | Action::Compress => {
+                unreachable!("aksi batch ditangani di atas")
+            }
         };
         ui.horizontal(|ui| {
             ui.label(RichText::new(label).size(15.5));

@@ -17,7 +17,7 @@ use pdfium_render::prelude::Pdfium;
 use crate::core::intake::{self, FileInfo, FileKind};
 use crate::core::office::OfficeApp;
 use crate::core::split::SplitMode;
-use crate::core::{self, convert, images, merge, office, output, split, Reporter};
+use crate::core::{self, compress, convert, images, merge, office, output, split, Reporter};
 use crate::error::AppError;
 
 #[derive(Debug, Clone)]
@@ -28,6 +28,8 @@ pub enum Job {
     ImagesToPdf { inputs: Vec<PathBuf>, out_dir: PathBuf, name: String },
     /// Word/Excel/PowerPoint ke PDF: setiap file sumber menghasilkan satu PDF sendiri (batch).
     OfficeToPdf { app: OfficeApp, inputs: Vec<PathBuf>, out_dir: PathBuf },
+    /// Kompres PDF: setiap file sumber menghasilkan satu PDF terkompres sendiri (batch).
+    Compress { inputs: Vec<PathBuf>, target_bytes: u64, out_dir: PathBuf },
 }
 
 enum Command {
@@ -142,6 +144,11 @@ fn run(pdfium: Option<&Pdfium>, job: Job, rep: &mut Reporter, cancel: &Arc<Atomi
         Job::OfficeToPdf { app, inputs, out_dir } => {
             output::check_writable(&out_dir)?;
             office::convert_many(app, &inputs, &out_dir, cancel.clone(), rep)
+        }
+        Job::Compress { inputs, target_bytes, out_dir } => {
+            let pdfium = pdfium.ok_or(AppError::PdfiumMissing)?;
+            output::check_writable(&out_dir)?;
+            compress::compress_many(pdfium, &inputs, target_bytes, &out_dir, rep)
         }
     }
 }

@@ -20,6 +20,7 @@ pub enum Action {
     Merge,
     Split,
     Convert,
+    Compress,
     ImagesToPdf,
     WordToPdf,
     ExcelToPdf,
@@ -27,7 +28,7 @@ pub enum Action {
 }
 
 /// Aksi dikelompokkan jadi dua baris kartu di langkah 2: dari PDF, dan ke PDF.
-pub const FROM_PDF: [Action; 3] = [Action::Merge, Action::Split, Action::Convert];
+pub const FROM_PDF: [Action; 4] = [Action::Merge, Action::Split, Action::Convert, Action::Compress];
 pub const TO_PDF: [Action; 4] = [Action::ImagesToPdf, Action::WordToPdf, Action::ExcelToPdf, Action::PptToPdf];
 
 impl Action {
@@ -36,6 +37,7 @@ impl Action {
             Action::Merge => "Gabung",
             Action::Split => "Pisah",
             Action::Convert => "Ke Word",
+            Action::Compress => "Kompres",
             Action::ImagesToPdf => "Gambar ke PDF",
             Action::WordToPdf => "Word ke PDF",
             Action::ExcelToPdf => "Excel ke PDF",
@@ -46,7 +48,7 @@ impl Action {
     /// Jenis file di keranjang yang dipakai aksi ini.
     pub fn source_kind(self) -> FileKind {
         match self {
-            Action::Merge | Action::Split | Action::Convert => FileKind::Pdf,
+            Action::Merge | Action::Split | Action::Convert | Action::Compress => FileKind::Pdf,
             Action::ImagesToPdf => FileKind::Image,
             Action::WordToPdf => FileKind::Word,
             Action::ExcelToPdf => FileKind::Excel,
@@ -57,7 +59,7 @@ impl Action {
     /// `true` untuk aksi batch (Word/Excel/PowerPoint ke PDF): tiap file sumber menghasilkan
     /// satu PDF sendiri dengan nama yang sama, jadi tidak ada satu "nama file hasil" untuk diisi.
     pub fn is_batch(self) -> bool {
-        matches!(self, Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf)
+        matches!(self, Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf | Action::Compress)
     }
 
     fn office_app(self) -> Option<OfficeApp> {
@@ -74,6 +76,7 @@ impl Action {
             Action::Merge => "Gabungkan sekarang",
             Action::Split => "Pisahkan sekarang",
             Action::Convert => "Ubah ke Word sekarang",
+            Action::Compress => "Kompres sekarang",
             Action::ImagesToPdf => "Gabungkan jadi PDF sekarang",
             Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf => "Ubah ke PDF sekarang",
         }
@@ -83,6 +86,7 @@ impl Action {
             Action::Merge => "Sedang menggabungkan PDF…",
             Action::Split => "Sedang memisahkan PDF…",
             Action::Convert => "Sedang mengubah PDF ke Word…",
+            Action::Compress => "Sedang mengompres PDF…",
             Action::ImagesToPdf => "Sedang menggabungkan gambar menjadi PDF…",
             Action::WordToPdf => "Sedang mengubah Word ke PDF (lewat Microsoft Word)…",
             Action::ExcelToPdf => "Sedang mengubah Excel ke PDF (lewat Microsoft Excel)…",
@@ -150,6 +154,7 @@ pub struct App {
     pub convert_text: String,
     pub convert_name: String,
     pub images_name: String,
+    pub compress_target_mb: f64,
 
     /// Folder tujuan khusus untuk pekerjaan ini saja (tombol "Ganti folder").
     pub dir_override: Option<PathBuf>,
@@ -183,6 +188,7 @@ impl App {
             convert_text: String::new(),
             convert_name: String::new(),
             images_name: String::new(),
+            compress_target_mb: 5.0,
             dir_override: None,
             make_default: false,
             status: Status::Idle,
@@ -334,6 +340,7 @@ impl App {
             Action::Merge if n < 2 => Err("Butuh minimal 2 PDF di keranjang"),
             Action::Split | Action::Convert if n == 0 => Err("Tangkap 1 PDF dulu"),
             Action::Split | Action::Convert if n > 1 => Err("Hanya untuk 1 PDF. Keluarkan PDF lainnya dari keranjang"),
+            Action::Compress if n == 0 => Err("Tangkap PDF dulu"),
             Action::ImagesToPdf if n == 0 => Err("Tangkap gambar (JPG/PNG) dulu"),
             Action::WordToPdf if n == 0 => Err("Tangkap file Word dulu"),
             Action::ExcelToPdf if n == 0 => Err("Tangkap file Excel dulu"),
@@ -388,6 +395,14 @@ impl App {
             .map_err(|_| format!("Penulisan halaman belum benar. Contoh: 1-3, 5. PDF ini punya {pages} halaman."))
     }
 
+    /// Target ukuran kompres dalam byte, atau pesan kesalahan kalau belum valid.
+    pub fn compress_target_bytes(&self) -> Result<u64, String> {
+        if !self.compress_target_mb.is_finite() || self.compress_target_mb <= 0.0 {
+            return Err("Target ukuran harus lebih besar dari 0".into());
+        }
+        Ok((self.compress_target_mb * 1024.0 * 1024.0).round() as u64)
+    }
+
     /// Alasan tombol utama belum bisa ditekan, atau `None` jika siap.
     pub fn blocker(&self) -> Option<String> {
         let a = self.action?;
@@ -408,6 +423,7 @@ impl App {
         match a {
             Action::Split => self.split_mode().err(),
             Action::Convert => self.convert_pages().err(),
+            Action::Compress => self.compress_target_bytes().err(),
             _ => None,
         }
     }
@@ -446,18 +462,18 @@ impl App {
                 .first()
                 .map(|i| output::stem_of(&i.path))
                 .unwrap_or_else(|| "hasil".into()),
-            Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf => String::new(), // tidak dipakai (batch)
+            Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf | Action::Compress => String::new(), // tidak dipakai (batch)
         }
     }
 
-    /// `None` untuk aksi batch (Word/Excel/PowerPoint ke PDF), yang tidak punya satu nama hasil.
+    /// `None` untuk aksi batch (Word/Excel/PowerPoint ke PDF, Kompres), yang tidak punya satu nama hasil.
     pub fn name_field(&mut self, a: Action) -> Option<&mut String> {
         match a {
             Action::Merge => Some(&mut self.merge_name),
             Action::Split => Some(&mut self.split_prefix),
             Action::Convert => Some(&mut self.convert_name),
             Action::ImagesToPdf => Some(&mut self.images_name),
-            Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf => None,
+            Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf | Action::Compress => None,
         }
     }
 
@@ -480,7 +496,7 @@ impl App {
                 // Mode "Tanya setiap kali".
                 let start_dir = self.source_dir().unwrap_or_default();
                 match action {
-                    Action::Split | Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf => {
+                    Action::Split | Action::Compress | Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf => {
                         match rfd::FileDialog::new()
                             .set_title("Pilih folder untuk menyimpan hasil")
                             .set_directory(&start_dir)
@@ -539,6 +555,10 @@ impl App {
                 Err(_) => return,
             },
             Action::ImagesToPdf => Job::ImagesToPdf { inputs: ready, out_dir: dir, name },
+            Action::Compress => match self.compress_target_bytes() {
+                Ok(target_bytes) => Job::Compress { inputs: ready, target_bytes, out_dir: dir },
+                Err(_) => return,
+            },
             Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf => {
                 let Some(office) = action.office_app() else { return };
                 Job::OfficeToPdf { app: office, inputs: ready, out_dir: dir }

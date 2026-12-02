@@ -1,5 +1,6 @@
 //! Logika inti PDF Catcher. Tidak tahu apa-apa soal UI.
 
+pub mod compress;
 pub mod convert;
 pub mod images;
 pub mod intake;

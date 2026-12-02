@@ -31,6 +31,10 @@ fn paint_icon(ui: &egui::Ui, a: Action, rect: Rect, enabled: bool) {
             widgets::paint_page(ui, Rect::from_min_size(o + vec2(0.0, 6.0), vec2(26.0, 34.0)), red.gamma_multiply(0.6), "");
             widgets::paint_page(ui, Rect::from_min_size(o + vec2(18.0, 12.0), vec2(30.0, 38.0)), blue, "W");
         }
+        Action::Compress => {
+            widgets::paint_page(ui, Rect::from_min_size(o + vec2(0.0, 2.0), vec2(34.0, 44.0)), red.gamma_multiply(0.55), "");
+            widgets::paint_page(ui, Rect::from_min_size(o + vec2(11.0, 15.0), vec2(20.0, 26.0)), red, "↓");
+        }
         Action::ImagesToPdf => {
             let purple = accent_of(IMAGE_PURPLE);
             widgets::paint_page(ui, Rect::from_min_size(o + vec2(2.0, 2.0), vec2(26.0, 34.0)), purple.gamma_multiply(0.55), "");
@@ -59,6 +63,7 @@ fn description(a: Action) -> &'static str {
         Action::Merge => "Satukan beberapa PDF menjadi satu file.",
         Action::Split => "Pecah satu PDF menjadi beberapa file.",
         Action::Convert => "Ubah PDF menjadi dokumen Word yang bisa diedit.",
+        Action::Compress => "Kecilkan ukuran file PDF sampai target yang ditentukan (tiap halaman jadi gambar).",
         Action::ImagesToPdf => "Satukan beberapa JPG/PNG menjadi satu PDF.",
         Action::WordToPdf => "Ubah dokumen Word menjadi PDF (lewat Microsoft Word).",
         Action::ExcelToPdf => "Ubah spreadsheet Excel menjadi PDF (lewat Microsoft Excel).",
@@ -179,8 +184,14 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
             widgets::message_box(ui, Tone::Ok, &msg);
             ui.add_space(4.0);
             for f in files.iter().take(6) {
-                ui.label(RichText::new(format!("•  {}", pdf_catcher::error::file_name(f))).size(15.0))
-                    .on_hover_text(f.display().to_string());
+                let name = pdf_catcher::error::file_name(f);
+                let label = if action == Action::Compress {
+                    let size = std::fs::metadata(f).map(|m| m.len()).unwrap_or(0);
+                    format!("•  {name}  ({})", widgets::human_size(size))
+                } else {
+                    format!("•  {name}")
+                };
+                ui.label(RichText::new(label).size(15.0)).on_hover_text(f.display().to_string());
             }
             if files.len() > 6 {
                 ui.label(RichText::new(format!("…dan {} file lainnya", files.len() - 6)).color(MUTED));
@@ -343,6 +354,29 @@ fn options(app: &mut App, ui: &mut egui::Ui, a: Action) {
                 ui,
                 Tone::Info,
                 &format!("{n} gambar akan disatukan menjadi satu PDF, satu gambar per halaman, sesuai urutan di keranjang."),
+            );
+        }
+        Action::Compress => {
+            let items = app.ready_items_of(a.source_kind());
+            let n = items.len();
+            let total_size: u64 = items.iter().filter_map(|i| i.info.as_ref().map(|f| f.size)).sum();
+            let plural = if n == 1 { "1 PDF".to_string() } else { format!("{n} PDF") };
+            widgets::message_box(
+                ui,
+                Tone::Info,
+                &format!("{plural} akan dikompres, ukuran total saat ini {}.", widgets::human_size(total_size)),
+            );
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Target ukuran hasil:").size(15.5));
+                ui.add(egui::DragValue::new(&mut app.compress_target_mb).range(0.05..=500.0).speed(0.05).suffix(" MB"));
+            });
+            ui.label(
+                RichText::new(
+                    "Hasil dibuat sedekat mungkin ke target ini tanpa melebihinya, kalau memungkinkan. Tiap halaman akan digambar ulang sebagai gambar beresolusi lebih rendah, jadi teksnya tidak bisa diseleksi atau dicari lagi di hasilnya.",
+                )
+                .color(MUTED)
+                .size(13.0),
             );
         }
         Action::WordToPdf | Action::ExcelToPdf | Action::PptToPdf => {
