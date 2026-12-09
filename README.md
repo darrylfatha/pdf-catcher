@@ -58,7 +58,7 @@ cargo test
 cargo run --release
 ```
 
-Membuat installer (`dist\PDFCatcher-Setup-1.1.1.exe`):
+Membuat installer (`dist\PDFCatcher-Setup-1.1.2.exe`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build-installer.ps1

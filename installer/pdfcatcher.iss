@@ -7,7 +7,7 @@
 ; Build: jalankan ..\build-installer.ps1 (build exe release dulu, lalu kompilasi skrip ini).
 
 #define AppName "PDF Catcher"
-#define AppVersion "1.1.1"
+#define AppVersion "1.1.2"
 #define AppExe "pdfcatcher.exe"
 
 [Setup]
